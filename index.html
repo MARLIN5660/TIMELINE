@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0c0c14">
+<title>Timeline della Storia</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0c0c14;color:#e0e0e0;font-family:'DM Sans',-apple-system,sans-serif;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:#0c0c14}
+::-webkit-scrollbar-thumb{background:#2a2a3a;border-radius:4px}
+::selection{background:#6366f166}
+.leaflet-tile-pane{filter:brightness(0.65) saturate(0.5) hue-rotate(180deg) invert(1)}
+.leaflet-control-zoom a{background:#1e1e2e!important;color:#b0b0c0!important;border-color:#2a2a3a!important}
+.leaflet-popup-content-wrapper{background:#16161e!important;color:#e0e0e0!important;border-radius:12px!important;border:1px solid #2a2a3a!important}
+.leaflet-popup-tip{background:#16161e!important}
+.leaflet-popup-close-button{color:#888!important}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(100px);background:#16161e;color:#e0e0e0;padding:12px 24px;border-radius:12px;border:1px solid #2a2a3a;font-size:14px;z-index:2000;opacity:0;transition:all .3s ease;pointer-events:none;box-shadow:0 8px 32px rgba(0,0,0,.5);white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.fab{position:fixed;bottom:24px;right:24px;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;color:#fff;font-size:28px;cursor:pointer;z-index:800;box-shadow:0 4px 20px rgba(99,102,241,.4);display:flex;align-items:center;justify-content:center;transition:transform .2s}
+.fab:active{transform:scale(.9)}
+.empty-state{text-align:center;padding:60px 20px;color:#555}
+.empty-state .icon{font-size:48px;margin-bottom:16px;opacity:.4}
+.empty-state .msg{font-size:15px;line-height:1.5}
+@media(max-width:768px){
+  .desktop-only{display:none!important}
+  .mob-cards{display:flex!important}
+  .mob-table{display:none!important}
+  header{padding:16px 16px 0!important}
+  main{padding:16px!important}
+  .header-title{font-size:22px!important}
+  .header-row{gap:8px!important}
+  .tab-bar{gap:0!important}
+  .tab-btn{padding:8px 12px!important;font-size:12px!important}
+  .tab-label{display:none}
+}
+@media(min-width:769px){
+  .mobile-only{display:none!important}
+  .mob-cards{display:none!important}
+  .mob-table{display:block!important}
+}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useCallback,useMemo,useRef}=React;
+const APPV="2.1.0";
+
+// ==================== CONSTANTS ====================
+const PERIODI=["Paleolitico (3.3M-12.000 a.C.)","Mesolitico (12.000-8000 a.C.)","Neolitico (8000-3500 a.C.)","Et\u00e0 del Rame (3500-2500 a.C.)","Et\u00e0 del Bronzo (2500-1200 a.C.)","Et\u00e0 del Ferro (1200-800 a.C.)","Antichit\u00e0 Orientale (3500-500 a.C.)","Grecia Arcaica (800-480 a.C.)","Grecia Classica (480-323 a.C.)","Ellenismo (323-146 a.C.)","Roma Repubblicana (509-27 a.C.)","Alto Impero Romano (27 a.C.-235 d.C.)","Crisi del III secolo (235-284)","Tardo Impero Romano (284-476)","Alto Medioevo (476-1000)","Basso Medioevo (1000-1300)","Tardo Medioevo (1300-1450)","Primo Rinascimento (1400-1500)","Alto Rinascimento (1500-1520)","Rinascimento Maturo (1520-1600)","Manierismo (1520-1600)","Primo Barocco (1600-1650)","Alto Barocco (1650-1700)","Tardo Barocco/Rococ\u00f2 (1700-1750)","Illuminismo (1700-1800)","Neoclassicismo (1750-1820)","Romanticismo (1800-1850)","Realismo (1850-1880)","Belle \u00c9poque (1880-1914)","Prima Guerra Mondiale (1914-1918)","Interbellum (1918-1939)","Seconda Guerra Mondiale (1939-1945)","Guerra Fredda (1945-1991)","Epoca Contemporanea (1991-oggi)"];
+const IMPATTI=["Locale","Regionale","Nazionale","Europeo","Mondiale"];
+const PC={"Paleolitico":"#a1a1aa","Mesolitico":"#a1a1aa","Neolitico":"#a1a1aa","Rame":"#d97706","Bronzo":"#d97706","Ferro":"#9ca3af","Orientale":"#f59e0b","Arcaica":"#60a5fa","Classica":"#60a5fa","Ellenismo":"#60a5fa","Repubblicana":"#f87171","Alto Impero":"#f87171","Crisi del III":"#f87171","Tardo Impero":"#f87171","Alto Medioevo":"#d97706","Basso Medioevo":"#d97706","Tardo Medioevo":"#d97706","Primo Rinascimento":"#fb923c","Alto Rinascimento":"#fb923c","Maturo":"#fb923c","Manierismo":"#f59e0b","Primo Barocco":"#f472b6","Alto Barocco":"#f472b6","Tardo Barocco":"#f472b6","Illuminismo":"#a78bfa","Neoclassicismo":"#60a5fa","Romanticismo":"#a78bfa","Realismo":"#4ade80","Belle":"#f59e0b","Prima Guerra":"#f87171","Interbellum":"#a1a1aa","Seconda Guerra":"#f87171","Guerra Fredda":"#60a5fa","Contemporanea":"#4ade80"};
+const ImpC={"Locale":"#d4d4d8","Regionale":"#fbbf24","Nazionale":"#fb923c","Europeo":"#f87171","Mondiale":"#c4b5fd"};
+const TPAL=["#a78bfa","#f87171","#60a5fa","#a1a1aa","#4ade80","#fb923c","#facc15","#f472b6","#d97706","#22d3ee","#818cf8","#34d399","#fbbf24","#fb7185"];
+const DEF_FIELDS=[{id:"temi",name:"Temi Trasversali",color:"#818cf8",tags:[{name:"Religione",color:"#a78bfa"},{name:"Politica",color:"#f87171"},{name:"Scienza",color:"#60a5fa"},{name:"Filosofia",color:"#a1a1aa"},{name:"Tecnologia",color:"#4ade80"},{name:"Guerra",color:"#f87171"},{name:"Commercio",color:"#fb923c"},{name:"Societ\u00e0",color:"#facc15"},{name:"Mitologia",color:"#a78bfa"},{name:"Letteratura",color:"#d97706"},{name:"Musica",color:"#f472b6"}]},{id:"personaggio",name:"Personaggio",color:"#22d3ee",tags:[{name:"Compositore",color:"#f472b6"},{name:"Pittore",color:"#fb923c"},{name:"Scultore",color:"#d97706"},{name:"Architetto",color:"#a1a1aa"},{name:"Scrittore",color:"#60a5fa"},{name:"Filosofo",color:"#a78bfa"},{name:"Scienziato",color:"#4ade80"},{name:"Sovrano",color:"#f87171"},{name:"Papa",color:"#facc15"},{name:"Condottiero",color:"#f87171"},{name:"Esploratore",color:"#22d3ee"},{name:"Inventore",color:"#4ade80"}]}];
+
+const DEF_EV=[
+{id:1,elemento:"Scoperta del fuoco",descrizione:"Controllo del fuoco: rivoluzione tecnologica.",anno:-400000,annoFine:null,periodo:"Paleolitico (3.3M-12.000 a.C.)",impatto:"Mondiale",tags:{temi:["Tecnologia","Societ\u00e0"],personaggio:[]},luogo:null,immagine:null},
+{id:2,elemento:"Piramidi di Giza",descrizione:"Monumento funerario del faraone Cheope.",anno:-2580,annoFine:-2510,periodo:"Et\u00e0 del Bronzo (2500-1200 a.C.)",impatto:"Mondiale",tags:{temi:["Religione","Tecnologia","Politica","Societ\u00e0"],personaggio:["Architetto"]},luogo:{nome:"Giza, Egitto",lat:29.9792,lng:31.1342},immagine:null},
+{id:3,elemento:"Fondazione di Roma",descrizione:"753 a.C. - Romolo fonda Roma.",anno:-753,annoFine:null,periodo:"Et\u00e0 del Ferro (1200-800 a.C.)",impatto:"Europeo",tags:{temi:["Politica","Societ\u00e0"],personaggio:["Sovrano"]},luogo:{nome:"Roma, Italia",lat:41.9028,lng:12.4964},immagine:null},
+{id:4,elemento:"Democrazia ad Atene",descrizione:"508 a.C. - Clistene introduce le riforme democratiche.",anno:-508,annoFine:null,periodo:"Grecia Arcaica (800-480 a.C.)",impatto:"Mondiale",tags:{temi:["Politica","Societ\u00e0"],personaggio:[]},luogo:{nome:"Atene, Grecia",lat:37.9838,lng:23.7275},immagine:null},
+{id:5,elemento:"Socrate e la filosofia greca",descrizione:"Morte di Socrate: nasce il metodo della maieutica.",anno:-399,annoFine:null,periodo:"Grecia Classica (480-323 a.C.)",impatto:"Mondiale",tags:{temi:["Filosofia","Societ\u00e0"],personaggio:["Filosofo"]},luogo:{nome:"Atene, Grecia",lat:37.9838,lng:23.7275},immagine:null},
+{id:6,elemento:"Morte di Alessandro Magno",descrizione:"323 a.C. - Fine dell'impero macedone.",anno:-323,annoFine:null,periodo:"Ellenismo (323-146 a.C.)",impatto:"Mondiale",tags:{temi:["Guerra","Politica"],personaggio:["Condottiero","Sovrano"]},luogo:{nome:"Babilonia, Iraq",lat:32.54,lng:44.42},immagine:null},
+{id:7,elemento:"Assassinio di Giulio Cesare",descrizione:"44 a.C. - Idi di Marzo.",anno:-44,annoFine:null,periodo:"Roma Repubblicana (509-27 a.C.)",impatto:"Europeo",tags:{temi:["Politica","Guerra"],personaggio:["Condottiero","Sovrano"]},luogo:{nome:"Roma, Italia",lat:41.9028,lng:12.4964},immagine:null},
+{id:8,elemento:"Nascita di Ges\u00f9 Cristo",descrizione:"Inizio dell'era cristiana.",anno:1,annoFine:null,periodo:"Alto Impero Romano (27 a.C.-235 d.C.)",impatto:"Mondiale",tags:{temi:["Religione"],personaggio:[]},luogo:{nome:"Betlemme",lat:31.71,lng:35.2},immagine:null},
+{id:9,elemento:"Caduta Impero Romano d'Occidente",descrizione:"Romolo Augusto deposto.",anno:476,annoFine:null,periodo:"Tardo Impero Romano (284-476)",impatto:"Mondiale",tags:{temi:["Politica","Guerra"],personaggio:[]},luogo:{nome:"Roma, Italia",lat:41.9028,lng:12.4964},immagine:null},
+{id:10,elemento:"Incoronazione di Carlo Magno",descrizione:"Incoronato imperatore dal Papa.",anno:800,annoFine:null,periodo:"Alto Medioevo (476-1000)",impatto:"Europeo",tags:{temi:["Politica","Religione"],personaggio:["Sovrano"]},luogo:{nome:"Roma, Italia",lat:41.9028,lng:12.4964},immagine:null},
+{id:11,elemento:"Magna Carta",descrizione:"Re Giovanni firma la Magna Carta.",anno:1215,annoFine:null,periodo:"Basso Medioevo (1000-1300)",impatto:"Mondiale",tags:{temi:["Politica"],personaggio:["Sovrano"]},luogo:{nome:"Runnymede, Inghilterra",lat:51.44,lng:-0.57},immagine:null},
+{id:12,elemento:"Gutenberg inventa la stampa",descrizione:"Rivoluzione per la diffusione della conoscenza.",anno:1440,annoFine:null,periodo:"Tardo Medioevo (1300-1450)",impatto:"Mondiale",tags:{temi:["Tecnologia","Letteratura","Religione","Societ\u00e0"],personaggio:["Inventore"]},luogo:{nome:"Magonza, Germania",lat:49.99,lng:8.25},immagine:null},
+{id:13,elemento:"Caduta di Costantinopoli",descrizione:"Fine dell'Impero Bizantino.",anno:1453,annoFine:null,periodo:"Tardo Medioevo (1300-1450)",impatto:"Mondiale",tags:{temi:["Guerra","Politica"],personaggio:[]},luogo:{nome:"Istanbul, Turchia",lat:41.01,lng:28.98},immagine:null},
+{id:14,elemento:"Scoperta dell'America",descrizione:"Colombo sbarca nelle Americhe.",anno:1492,annoFine:null,periodo:"Primo Rinascimento (1400-1500)",impatto:"Mondiale",tags:{temi:["Commercio"],personaggio:["Esploratore"]},luogo:{nome:"Bahamas",lat:24.05,lng:-74.53},immagine:null},
+{id:15,elemento:"Michelangelo scolpisce il David",descrizione:"Capolavoro rinascimentale.",anno:1501,annoFine:1504,periodo:"Alto Rinascimento (1500-1520)",impatto:"Europeo",tags:{temi:["Religione","Politica","Mitologia"],personaggio:["Scultore"]},luogo:{nome:"Firenze, Italia",lat:43.77,lng:11.26},immagine:null},
+{id:16,elemento:"Leonardo dipinge la Gioconda",descrizione:"Il ritratto pi\u00f9 famoso della storia.",anno:1503,annoFine:1506,periodo:"Alto Rinascimento (1500-1520)",impatto:"Mondiale",tags:{temi:["Scienza","Filosofia","Societ\u00e0"],personaggio:["Pittore","Scienziato","Inventore"]},luogo:{nome:"Firenze, Italia",lat:43.77,lng:11.26},immagine:null},
+{id:17,elemento:"Riforma Protestante",descrizione:"Lutero pubblica le 95 tesi.",anno:1517,annoFine:null,periodo:"Rinascimento Maturo (1520-1600)",impatto:"Mondiale",tags:{temi:["Religione","Politica"],personaggio:[]},luogo:{nome:"Wittenberg, Germania",lat:51.87,lng:12.65},immagine:null},
+{id:18,elemento:"De Revolutionibus - Copernico",descrizione:"Teoria eliocentrica.",anno:1543,annoFine:null,periodo:"Rinascimento Maturo (1520-1600)",impatto:"Mondiale",tags:{temi:["Scienza"],personaggio:["Scienziato"]},luogo:null,immagine:null},
+{id:19,elemento:"Guerra dei Trent'anni",descrizione:"Conflitto religioso-politico europeo.",anno:1618,annoFine:1648,periodo:"Primo Barocco (1600-1650)",impatto:"Europeo",tags:{temi:["Guerra","Religione","Politica"],personaggio:[]},luogo:null,immagine:null},
+{id:20,elemento:"Rivoluzione Inglese",descrizione:"Gloriosa Rivoluzione e Bill of Rights.",anno:1688,annoFine:null,periodo:"Alto Barocco (1650-1700)",impatto:"Europeo",tags:{temi:["Politica"],personaggio:[]},luogo:{nome:"Londra",lat:51.51,lng:-0.13},immagine:null},
+{id:21,elemento:"Indipendenza Americana",descrizione:"Nascita degli USA.",anno:1776,annoFine:null,periodo:"Illuminismo (1700-1800)",impatto:"Mondiale",tags:{temi:["Politica"],personaggio:[]},luogo:{nome:"Philadelphia, USA",lat:39.95,lng:-75.17},immagine:null},
+{id:22,elemento:"Rivoluzione Francese",descrizione:"Presa della Bastiglia.",anno:1789,annoFine:null,periodo:"Illuminismo (1700-1800)",impatto:"Mondiale",tags:{temi:["Politica","Societ\u00e0"],personaggio:[]},luogo:{nome:"Parigi, Francia",lat:48.86,lng:2.35},immagine:null},
+{id:23,elemento:"Congresso di Vienna",descrizione:"Riorganizzazione post-Napoleone.",anno:1814,annoFine:1815,periodo:"Neoclassicismo (1750-1820)",impatto:"Europeo",tags:{temi:["Politica"],personaggio:[]},luogo:{nome:"Vienna, Austria",lat:48.21,lng:16.37},immagine:null},
+{id:24,elemento:"Unit\u00e0 d'Italia",descrizione:"Proclamazione del Regno d'Italia.",anno:1861,annoFine:null,periodo:"Realismo (1850-1880)",impatto:"Europeo",tags:{temi:["Politica","Societ\u00e0"],personaggio:[]},luogo:{nome:"Torino, Italia",lat:45.07,lng:7.69},immagine:null},
+{id:25,elemento:"Prima Guerra Mondiale",descrizione:"Grande Guerra.",anno:1914,annoFine:1918,periodo:"Prima Guerra Mondiale (1914-1918)",impatto:"Mondiale",tags:{temi:["Guerra","Politica"],personaggio:[]},luogo:null,immagine:null},
+{id:26,elemento:"Rivoluzione Russa",descrizione:"Nascita dell'URSS.",anno:1917,annoFine:null,periodo:"Prima Guerra Mondiale (1914-1918)",impatto:"Mondiale",tags:{temi:["Politica","Societ\u00e0"],personaggio:[]},luogo:{nome:"San Pietroburgo",lat:59.93,lng:30.36},immagine:null},
+{id:27,elemento:"Seconda Guerra Mondiale",descrizione:"Conflitto globale.",anno:1939,annoFine:1945,periodo:"Seconda Guerra Mondiale (1939-1945)",impatto:"Mondiale",tags:{temi:["Guerra","Politica"],personaggio:[]},luogo:null,immagine:null},
+{id:28,elemento:"Trattati di Roma",descrizione:"Nasce la CEE.",anno:1957,annoFine:null,periodo:"Guerra Fredda (1945-1991)",impatto:"Europeo",tags:{temi:["Politica","Commercio"],personaggio:[]},luogo:{nome:"Roma, Italia",lat:41.9,lng:12.5},immagine:null},
+{id:29,elemento:"Sbarco sulla Luna",descrizione:"Armstrong e Aldrin sulla Luna.",anno:1969,annoFine:null,periodo:"Guerra Fredda (1945-1991)",impatto:"Mondiale",tags:{temi:["Scienza","Tecnologia","Politica"],personaggio:["Scienziato","Esploratore"]},luogo:null,immagine:null},
+{id:30,elemento:"Caduta del Muro di Berlino",descrizione:"Fine della Guerra Fredda.",anno:1989,annoFine:null,periodo:"Guerra Fredda (1945-1991)",impatto:"Mondiale",tags:{temi:["Politica","Societ\u00e0"],personaggio:[]},luogo:{nome:"Berlino, Germania",lat:52.52,lng:13.38},immagine:null},
+{id:31,elemento:"Nascita di Internet",descrizione:"Berners-Lee pubblica il primo sito web.",anno:1991,annoFine:null,periodo:"Epoca Contemporanea (1991-oggi)",impatto:"Mondiale",tags:{temi:["Tecnologia","Societ\u00e0","Commercio"],personaggio:["Inventore","Scienziato"]},luogo:{nome:"Ginevra, Svizzera",lat:46.2,lng:6.14},immagine:null},
+{id:32,elemento:"Attentati dell'11 settembre",descrizione:"Attacchi terroristici negli USA.",anno:2001,annoFine:null,periodo:"Epoca Contemporanea (1991-oggi)",impatto:"Mondiale",tags:{temi:["Guerra","Politica","Societ\u00e0"],personaggio:[]},luogo:{nome:"New York, USA",lat:40.71,lng:-74.01},immagine:null}
+];
+
+// ==================== WIKI IMAGE AUTO-FETCH ====================
+const WIKI_MAP={
+1:"Control_of_fire_by_early_humans",2:"Great_Pyramid_of_Giza",3:"Founding_of_Rome",
+4:"Athenian_democracy",5:"The_Death_of_Socrates",6:"Alexander_the_Great",
+7:"Assassination_of_Julius_Caesar",8:"Nativity_of_Jesus",9:"Fall_of_the_Western_Roman_Empire",
+10:"Charlemagne",11:"Magna_Carta",12:"Johannes_Gutenberg",13:"Fall_of_Constantinople",
+14:"Voyages_of_Christopher_Columbus",15:"David_(Michelangelo)",16:"Mona_Lisa",
+17:"Reformation",18:"Nicolaus_Copernicus",19:"Thirty_Years%27_War",20:"Glorious_Revolution",
+21:"United_States_Declaration_of_Independence",22:"Storming_of_the_Bastille",
+23:"Congress_of_Vienna",24:"Italian_unification",25:"World_War_I",26:"Russian_Revolution",
+27:"World_War_II",28:"Treaty_of_Rome",29:"Apollo_11",30:"Fall_of_the_Berlin_Wall",
+31:"World_Wide_Web",32:"September_11_attacks"
+};
+async function autoFetchImages(events,setEvents,saveFn,fields){
+  let changed=false;const updated=events.map(e=>({...e}));
+  for(const ev of updated){
+    if(ev.immagine)continue;
+    const wiki=WIKI_MAP[ev.id];if(!wiki)continue;
+    try{
+      const r=await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+wiki);
+      if(!r.ok)continue;const d=await r.json();
+      const img=d.thumbnail?.source;
+      if(img){ev.immagine=img.replace(/\/\d+px-/,"/640px-");changed=true}
+    }catch(e){}
+  }
+  if(changed){setEvents(updated);saveFn(updated,fields)}
+}
+
+// ==================== STORAGE ====================
+function loadData(){try{if(localStorage.getItem("tds2v")==="2"){const e=JSON.parse(localStorage.getItem("tds2e")),f=JSON.parse(localStorage.getItem("tds2f"));if(Array.isArray(e)&&e.length&&Array.isArray(f)&&f.length)return{events:e,fields:f}}}catch(x){}return{events:DEF_EV,fields:DEF_FIELDS}}
+function saveData(ev,fi){try{localStorage.setItem("tds2e",JSON.stringify(ev));localStorage.setItem("tds2f",JSON.stringify(fi));localStorage.setItem("tds2v","2")}catch(x){}}
+
+// ==================== UTILS ====================
+function gPC(p){if(!p)return"#6b7280";for(const[k,c]of Object.entries(PC))if(p.includes(k))return c;return"#6b7280"}
+function fY(y){if(y==null)return"";if(y<0)return Math.abs(y)+" a.C.";return y===0?"0":y+" d.C."}
+function fYR(s,e){return e!=null?fY(s)+" \u2013 "+fY(e):fY(s)}
+function gAT(ev){const a=[];if(ev.tags)Object.values(ev.tags).forEach(r=>{if(Array.isArray(r))a.push(...r)});return a}
+function gTC(fields){const m={};fields.forEach(f=>f.tags.forEach(t=>{m[t.name]=t.color}));return m}
+function matchSearch(ev,s,tagFields){
+  const q=s.toLowerCase();
+  if(ev.elemento.toLowerCase().includes(q))return true;
+  if(ev.descrizione.toLowerCase().includes(q))return true;
+  if(ev.luogo?.nome?.toLowerCase().includes(q))return true;
+  if(ev.periodo?.toLowerCase().includes(q))return true;
+  const at=gAT(ev);
+  if(at.some(t=>t.toLowerCase().includes(q)))return true;
+  return false;
+}
+
+// ==================== TOAST ====================
+let toastTimer=null;
+function showToast(msg){
+  const el=document.getElementById("toast");
+  if(!el)return;el.textContent=msg;el.classList.add("show");
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2500);
+}
+
+// ==================== SVG ICON ====================
+function Ic({t,s=18,sw=2}){
+  const paths={
+    table:"M3 3h18a2 2 0 012 2v14a2 2 0 01-2 2H3a2 2 0 01-2-2V5a2 2 0 012-2zM3 9h18M3 15h18M9 3v18M15 3v18",
+    timeline:"M4 12h16M8 8v8M12 6v12M16 9v6",
+    board:"M3 3h7v9H3zM14 3h7v6h-7zM3 15h7v6H3zM14 12h7v9h-7z",
+    clock:"M12 6v6l4 2",
+    map:"M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4zM8 2v16M16 6v16",
+    gallery:"M2 5a3 3 0 013-3h14a3 3 0 013 3v14a3 3 0 01-3 3H5a3 3 0 01-3-3V5zM21 15l-5-5L5 21",
+    settings:"M12 15a3 3 0 100-6 3 3 0 000 6z",
+    plus:"M12 5v14M5 12h14",
+    close:"M18 6L6 18M6 6l12 12",
+    edit:"M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z",
+    trash:"M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2",
+    search:"M21 21l-4.35-4.35",
+    sort:"M7 4v16M7 20l-3-3m3 3l3-3M17 20V4M17 4l-3 3m3-3l3 3",
+    sortAsc:"M12 5v14M8 15l4 4 4-4",
+    sortDesc:"M12 19V5M8 9l4-4 4 4",
+    zoomIn:"M21 21l-4.35-4.35M11 8v6M8 11h6",
+    zoomOut:"M21 21l-4.35-4.35M8 11h6",
+    download:"M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3",
+    upload:"M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12",
+    pin:"M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z",
+    chevLeft:"M15 18l-6-6 6-6",
+    chevRight:"M9 18l6-6-6-6"
+  };
+  const extras=[];
+  if(t==="pin")extras.push(<circle key="c" cx="12" cy="10" r="3"/>);
+  if(t==="gallery")extras.push(<circle key="c" cx="8.5" cy="8.5" r="2"/>);
+  if(t==="clock")extras.push(<circle key="c" cx="12" cy="12" r="10"/>);
+  if(t==="search"||t==="zoomIn"||t==="zoomOut")extras.push(<circle key="c" cx="11" cy="11" r="8"/>);
+  if(t==="settings"){extras.push(<circle key="c1" cx="12" cy="12" r="3"/>);extras.push(<path key="g" d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>)}
+  return <svg width={s} height={s} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"><path d={paths[t]||""}/>{extras}</svg>;
+}
+
+// ==================== PERIOD BADGE ====================
+function PeriodBadge({periodo,size="sm"}){
+  const[show,setShow]=useState(false);const ref=useRef(null);
+  useEffect(()=>{if(!show)return;const h=e=>{if(ref.current&&!ref.current.contains(e.target))setShow(false)};document.addEventListener("mousedown",h);document.addEventListener("touchstart",h);return()=>{document.removeEventListener("mousedown",h);document.removeEventListener("touchstart",h)}},[show]);
+  if(!periodo)return null;
+  const name=periodo.split(" (")[0];const dateMatch=periodo.match(/\(([^)]+)\)/);const dates=dateMatch?dateMatch[1]:"";
+  const col=gPC(periodo);const fs=size==="lg"?13:10;
+  return(<span ref={ref} style={{position:"relative",display:"inline-block"}}>
+    <span onClick={e=>{e.stopPropagation();setShow(!show)}} style={{background:col+"22",color:col,padding:size==="lg"?"4px 12px":"2px 8px",borderRadius:5,fontSize:fs,fontWeight:600,whiteSpace:"nowrap",cursor:"pointer",border:"1px solid "+col+"33",transition:"all .15s"}}>{name}</span>
+    {show&&<div style={{position:"absolute",left:"50%",transform:"translateX(-50%)",top:"100%",marginTop:6,background:"#1a1a28",border:"1px solid "+col+"66",borderRadius:10,padding:"12px 16px",zIndex:999,minWidth:200,maxWidth:300,boxShadow:"0 8px 24px #00000088"}} onClick={e=>e.stopPropagation()}>
+      <div style={{fontSize:14,fontWeight:700,color:col,marginBottom:6}}>{name}</div>
+      {dates&&<div style={{fontSize:12,color:"#b0b0c0",display:"flex",alignItems:"center",gap:6}}><Ic t="edit" s={14}/> {dates}</div>}
+      <div style={{marginTop:8,width:"100%",height:4,borderRadius:2,background:col+"33"}}><div style={{height:"100%",borderRadius:2,background:col,width:"100%"}}/></div>
+    </div>}
+  </span>);
+}
+
+// ==================== MULTISELECT ====================
+function MultiSelect({options,selected,onChange,placeholder,colorMap}){
+  const[open,setOpen]=useState(false);const ref=useRef(null);
+  useEffect(()=>{const h=e=>{if(ref.current&&!ref.current.contains(e.target))setOpen(false)};document.addEventListener("mousedown",h);return()=>document.removeEventListener("mousedown",h)},[]);
+  return(
+    <div ref={ref} style={{position:"relative"}}>
+      <div onClick={()=>setOpen(!open)} style={{border:"1px solid #3a3a4a",borderRadius:8,padding:"8px 12px",cursor:"pointer",background:"#1e1e2e",minHeight:38,display:"flex",flexWrap:"wrap",gap:4,alignItems:"center"}}>
+        {selected.length===0&&<span style={{color:"#666",fontSize:13}}>{placeholder}</span>}
+        {selected.map(s=><span key={s} style={{background:(colorMap?.[s]||"#3a3a5a")+"33",color:colorMap?.[s]||"#ccc",border:"1px solid "+(colorMap?.[s]||"#3a3a5a")+"55",borderRadius:4,padding:"2px 8px",fontSize:11,fontWeight:500}}>{s}</span>)}
+      </div>
+      {open&&<div style={{position:"absolute",top:"100%",left:0,right:0,zIndex:100,marginTop:4,background:"#1e1e2e",border:"1px solid #3a3a4a",borderRadius:8,maxHeight:200,overflowY:"auto",boxShadow:"0 8px 32px rgba(0,0,0,.5)"}}>
+        {options.map(o=>{const n=o.name||o;return(
+          <div key={n} onClick={()=>onChange(selected.includes(n)?selected.filter(x=>x!==n):[...selected,n])} style={{padding:"8px 12px",cursor:"pointer",display:"flex",alignItems:"center",gap:8,background:selected.includes(n)?"#2a2a3e":"transparent",fontSize:13}}>
+            <span style={{width:16,height:16,borderRadius:4,border:"2px solid #555",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,color:"#fff",background:selected.includes(n)?"#6366f1":"transparent"}}>{selected.includes(n)?"\u2713":""}</span>
+            <span style={{color:colorMap?.[n]||o.color||"#ccc"}}>{n}</span>
+          </div>)})}
+      </div>}
+    </div>);
+}
+
+// ==================== SETTINGS PANEL ====================
+function SettingsPanel({tagFields,setTagFields,onClose}){
+  const[newFN,setNewFN]=useState("");const[newTN,setNewTN]=useState("");const[newTC,setNewTC]=useState(TPAL[0]);const[editFid,setEditFid]=useState(null);
+  const addField=()=>{if(!newFN.trim())return;setTagFields(p=>[...p,{id:"c_"+Date.now(),name:newFN.trim(),color:TPAL[p.length%TPAL.length],tags:[]}]);setNewFN("")};
+  const rmField=id=>{if(!confirm("Eliminare questo campo tag?"))return;setTagFields(p=>p.filter(f=>f.id!==id))};
+  const rnField=(id,n)=>setTagFields(p=>p.map(f=>f.id===id?{...f,name:n}:f));
+  const addTag=fid=>{if(!newTN.trim())return;setTagFields(p=>p.map(f=>{if(f.id!==fid)return f;if(f.tags.find(t=>t.name===newTN.trim()))return f;return{...f,tags:[...f.tags,{name:newTN.trim(),color:newTC}]}}));setNewTN("");setNewTC(TPAL[Math.floor(Math.random()*TPAL.length)])};
+  const rmTag=(fid,tn)=>setTagFields(p=>p.map(f=>f.id!==fid?f:{...f,tags:f.tags.filter(t=>t.name!==tn)}));
+  const iS={padding:"8px 12px",background:"#1e1e2e",border:"1px solid #3a3a4a",borderRadius:8,color:"#e0e0e0",fontSize:14,outline:"none",flex:1,minWidth:0,boxSizing:"border-box"};
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}} onClick={onClose}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#16161e",borderRadius:16,padding:24,width:"100%",maxWidth:640,maxHeight:"90vh",overflowY:"auto",border:"1px solid #2a2a3a"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+          <h2 style={{margin:0,color:"#f0f0f0",fontSize:18,fontFamily:"'Playfair Display',serif"}}>Pannello Tag</h2>
+          <button onClick={onClose} style={{background:"none",border:"none",color:"#888",cursor:"pointer",padding:4}}><Ic t="close"/></button>
+        </div>
+        {tagFields.map(field=>(
+          <div key={field.id} style={{background:"#1a1a2a",borderRadius:12,padding:14,marginBottom:12,border:"1px solid "+field.color+"33"}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}>
+              <div style={{width:10,height:10,borderRadius:"50%",background:field.color,flexShrink:0}}/>
+              {editFid===field.id?
+                <input value={field.name} onChange={e=>rnField(field.id,e.target.value)} onBlur={()=>setEditFid(null)} onKeyDown={e=>{if(e.key==="Enter")setEditFid(null)}} autoFocus style={{...iS,fontWeight:700}}/>:
+                <span onClick={()=>setEditFid(field.id)} style={{fontWeight:700,color:"#e0e0e0",fontSize:14,cursor:"pointer"}}>{field.name}</span>}
+              <span style={{marginLeft:"auto",fontSize:11,color:"#666"}}>{field.tags.length}</span>
+              <button onClick={()=>rmField(field.id)} style={{background:"none",border:"none",color:"#555",cursor:"pointer",padding:4}}><Ic t="trash" s={14}/></button>
+            </div>
+            <div style={{display:"flex",flexWrap:"wrap",gap:4,marginBottom:10}}>
+              {field.tags.map(tag=>(
+                <span key={tag.name} style={{display:"flex",alignItems:"center",gap:3,background:tag.color+"22",color:tag.color,border:"1px solid "+tag.color+"44",borderRadius:6,padding:"3px 8px",fontSize:11,fontWeight:500}}>
+                  {tag.name}<span onClick={()=>rmTag(field.id,tag.name)} style={{cursor:"pointer",opacity:.6,fontSize:13}}>{"\u00d7"}</span>
+                </span>))}
+            </div>
+            <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+              <input value={newTN} onChange={e=>setNewTN(e.target.value)} placeholder="Nuovo tag..." style={{...iS,fontSize:12}} onKeyDown={e=>{if(e.key==="Enter")addTag(field.id)}}/>
+              <div style={{display:"flex",gap:2,flexShrink:0}}>
+                {TPAL.slice(0,6).map(c=><div key={c} onClick={()=>setNewTC(c)} style={{width:16,height:16,borderRadius:3,background:c,cursor:"pointer",border:newTC===c?"2px solid #fff":"2px solid transparent"}}/>)}
+              </div>
+              <button onClick={()=>addTag(field.id)} style={{padding:"5px 12px",borderRadius:6,border:"none",cursor:"pointer",background:field.color,color:"#fff",fontSize:11,fontWeight:600,whiteSpace:"nowrap"}}>+</button>
+            </div>
+          </div>))}
+        <div style={{background:"#1a1a2a",borderRadius:12,padding:14,border:"1px dashed #3a3a4a",display:"flex",gap:8,alignItems:"center"}}>
+          <input value={newFN} onChange={e=>setNewFN(e.target.value)} placeholder="Nome nuovo campo..." style={iS} onKeyDown={e=>{if(e.key==="Enter")addField()}}/>
+          <button onClick={addField} style={{padding:"8px 16px",borderRadius:8,border:"none",cursor:"pointer",background:"linear-gradient(135deg,#6366f1,#8b5cf6)",color:"#fff",fontSize:12,fontWeight:600,whiteSpace:"nowrap"}}>+ Campo</button>
+        </div>
+        <div style={{background:"#1a1a2a",borderRadius:12,padding:14,marginTop:16,border:"1px solid #2a2a3a"}}>
+          <h3 style={{margin:"0 0 8px",color:"#888",fontSize:12,fontWeight:600,textTransform:"uppercase",letterSpacing:1}}>App</h3>
+          <div style={{fontSize:12,color:"#555",marginBottom:10}}>Versione {APPV} · dati salvati solo su questo telefono</div>
+          <button onClick={async()=>{try{const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r)await r.update();await fetch("./index.html",{cache:"reload"});showToast("Aggiornamento…");setTimeout(()=>location.reload(),900)}catch(x){showToast("Serve la rete per aggiornare")}}} style={{width:"100%",padding:"10px 16px",borderRadius:8,border:"1px solid #3a3a4a",cursor:"pointer",background:"#1e1e2e",color:"#b0b0c0",fontSize:13,fontWeight:500}}>Cerca aggiornamenti</button>
+        </div>
+      </div>
+    </div>);
+}
+
+// ==================== EVENT MODAL ====================
+function EventModal({event,tagFields,onSave,onDelete,onClose}){
+  const isNew=!event?.id;const defT={};tagFields.forEach(f=>{defT[f.id]=[]});
+  const[form,setForm]=useState(()=>{const b={elemento:"",descrizione:"",anno:0,annoFine:null,periodo:"",impatto:"",tags:defT,luogo:null,immagine:null};return event?{...b,...event,tags:{...defT,...(event.tags||{})}}:b});
+  const[aBC,setABC]=useState(form.anno<0);const[fBC,setFBC]=useState(form.annoFine!=null&&form.annoFine<0);
+  const[hasF,setHasF]=useState(form.annoFine!=null);const[hasL,setHasL]=useState(form.luogo!=null);
+  const[lSrch,setLSrch]=useState(form.luogo?.nome||"");const[searching,setSrch]=useState(false);
+  const set=(k,v)=>setForm(f=>({...f,[k]:v}));
+  const setTag=(fid,v)=>setForm(f=>({...f,tags:{...f.tags,[fid]:v}}));
+  const searchL=async()=>{if(!lSrch.trim())return;setSrch(true);try{const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&q="+encodeURIComponent(lSrch)+"&limit=1");const d=await r.json();if(d.length>0)set("luogo",{nome:d[0].display_name.split(",").slice(0,3).join(",").trim(),lat:parseFloat(d[0].lat),lng:parseFloat(d[0].lon)});else alert("Luogo non trovato.")}catch(e){alert("Errore: "+e.message)}setSrch(false)};
+  const doSave=()=>{if(!form.elemento.trim())return;const anno=aBC?-Math.abs(form.anno||0):Math.abs(form.anno||0);let af=null;if(hasF)af=fBC?-Math.abs(form.annoFine||0):Math.abs(form.annoFine||0);onSave({...form,anno,annoFine:af,luogo:hasL?form.luogo:null,id:form.id||Date.now()})};
+  const iS={width:"100%",padding:"10px 12px",background:"#1e1e2e",border:"1px solid #3a3a4a",borderRadius:8,color:"#e0e0e0",fontSize:14,outline:"none",boxSizing:"border-box"};
+  const lSt={display:"block",marginBottom:4,color:"#888",fontSize:11,fontWeight:600,letterSpacing:.5,textTransform:"uppercase"};
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.7)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",backdropFilter:"blur(4px)"}} onClick={onClose}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#16161e",borderRadius:"16px 16px 0 0",padding:24,width:"100%",maxWidth:600,maxHeight:"92vh",overflowY:"auto",border:"1px solid #2a2a3a",borderBottom:"none"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+          <h2 style={{margin:0,color:"#f0f0f0",fontSize:18,fontFamily:"'Playfair Display',serif"}}>{isNew?"\u2726 Nuovo Evento":"\u270e Modifica"}</h2>
+          <button onClick={onClose} style={{background:"none",border:"none",color:"#888",cursor:"pointer"}}><Ic t="close"/></button>
+        </div>
+        <div style={{display:"flex",flexDirection:"column",gap:14}}>
+          <div><label style={lSt}>Elemento *</label><input value={form.elemento} onChange={e=>set("elemento",e.target.value)} style={iS} placeholder="Nome dell'evento"/></div>
+          <div><label style={lSt}>Descrizione</label><textarea value={form.descrizione} onChange={e=>set("descrizione",e.target.value)} style={{...iS,minHeight:60,resize:"vertical",fontFamily:"inherit"}} placeholder="Descrizione"/></div>
+          <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+            <div style={{flex:1,minWidth:130}}><label style={lSt}>Anno Inizio *</label><div style={{display:"flex",gap:4}}><input type="number" value={Math.abs(form.anno||0)} onChange={e=>set("anno",parseInt(e.target.value)||0)} style={{...iS,flex:1}}/><button onClick={()=>setABC(!aBC)} style={{padding:"6px 10px",borderRadius:8,border:"1px solid #3a3a4a",cursor:"pointer",background:aBC?"#7c3aed":"#2a2a3a",color:"#fff",fontSize:11,fontWeight:600}}>{aBC?"a.C.":"d.C."}</button></div></div>
+            <div style={{flex:1,minWidth:130}}><label style={lSt}>Anno Fine <input type="checkbox" checked={hasF} onChange={e=>{setHasF(e.target.checked);if(!e.target.checked)set("annoFine",null)}} style={{marginLeft:6}}/></label>{hasF&&<div style={{display:"flex",gap:4}}><input type="number" value={Math.abs(form.annoFine||0)} onChange={e=>set("annoFine",parseInt(e.target.value)||0)} style={{...iS,flex:1}}/><button onClick={()=>setFBC(!fBC)} style={{padding:"6px 10px",borderRadius:8,border:"1px solid #3a3a4a",cursor:"pointer",background:fBC?"#7c3aed":"#2a2a3a",color:"#fff",fontSize:11,fontWeight:600}}>{fBC?"a.C.":"d.C."}</button></div>}</div>
+          </div>
+          <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+            <div style={{flex:1,minWidth:160}}><label style={lSt}>Periodo</label><select value={form.periodo} onChange={e=>set("periodo",e.target.value)} style={{...iS,appearance:"auto"}}><option value="">{"\u2014"} Seleziona {"\u2014"}</option>{PERIODI.map(p=><option key={p} value={p}>{p}</option>)}</select></div>
+            <div style={{flex:1,minWidth:140}}><label style={lSt}>Impatto</label><select value={form.impatto} onChange={e=>set("impatto",e.target.value)} style={{...iS,appearance:"auto"}}><option value="">{"\u2014"} Seleziona {"\u2014"}</option>{IMPATTI.map(i=><option key={i} value={i}>{i}</option>)}</select></div>
+          </div>
+          {tagFields.map(field=>{const cm={};field.tags.forEach(t=>{cm[t.name]=t.color});return(<div key={field.id}><label style={lSt}>{field.name}</label><MultiSelect options={field.tags} selected={form.tags?.[field.id]||[]} onChange={v=>setTag(field.id,v)} placeholder={"Seleziona..."} colorMap={cm}/></div>)})}
+          <div><label style={lSt}>Luogo <input type="checkbox" checked={hasL} onChange={e=>{setHasL(e.target.checked);if(!e.target.checked)set("luogo",null)}} style={{marginLeft:6}}/></label>
+            {hasL&&<div style={{display:"flex",gap:4}}><div style={{position:"relative",flex:1}}><span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#555"}}><Ic t="pin" s={14}/></span><input value={lSrch} onChange={e=>setLSrch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")searchL()}} placeholder="Cerca luogo..." style={{...iS,paddingLeft:30}}/></div><button onClick={searchL} disabled={searching} style={{padding:"8px 12px",borderRadius:8,border:"1px solid #3a3a4a",cursor:"pointer",background:"#2a2a3a",color:"#b0b0c0",fontSize:12}}>{searching?"...":"Cerca"}</button></div>}
+            {hasL&&form.luogo&&<div style={{marginTop:4,fontSize:12,color:"#4ade80"}}>{"\ud83d\udccd"} {form.luogo.nome}</div>}
+          </div>
+          <div><label style={lSt}>Immagine (URL)</label><div style={{display:"flex",gap:4}}><input value={form.immagine||""} onChange={e=>set("immagine",e.target.value||null)} placeholder="https://..." style={iS}/><button onClick={()=>window.open("https://www.google.com/search?tbm=isch&q="+encodeURIComponent(form.elemento),"_blank")} style={{padding:"8px 12px",borderRadius:8,border:"1px solid #3a3a4a",cursor:"pointer",background:"#2a2a3a",color:"#b0b0c0"}}><Ic t="search" s={14}/></button></div>
+            {form.immagine&&<div style={{marginTop:6,borderRadius:8,overflow:"hidden",maxHeight:120}}><img src={form.immagine} alt="" style={{width:"100%",objectFit:"cover",maxHeight:120}} onError={e=>e.target.style.display="none"}/></div>}
+          </div>
+          <div style={{display:"flex",gap:10,marginTop:4}}>
+            <button onClick={doSave} style={{flex:1,padding:"14px",borderRadius:10,border:"none",cursor:"pointer",background:"linear-gradient(135deg,#6366f1,#8b5cf6)",color:"#fff",fontWeight:600,fontSize:15}}>{isNew?"Aggiungi":"Salva"}</button>
+            {!isNew&&<button onClick={()=>{if(confirm("Eliminare?"))onDelete(form.id)}} style={{padding:"14px 20px",borderRadius:10,border:"1px solid #dc2626",cursor:"pointer",background:"transparent",color:"#ef4444",fontWeight:600}}>Elimina</button>}
+          </div>
+        </div>
+      </div>
+    </div>);
+}
+
+// ==================== DETAIL PANEL ====================
+function DetailPanel({event,tagFields,onClose,onEdit}){
+  if(!event)return null;const tc=gTC(tagFields);
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.65)",zIndex:900,display:"flex",alignItems:"flex-end",justifyContent:"center",backdropFilter:"blur(3px)"}} onClick={onClose}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#16161e",borderRadius:"16px 16px 0 0",width:"100%",maxWidth:540,maxHeight:"90vh",overflowY:"auto",border:"1px solid #2a2a3a",borderBottom:"none"}}>
+        {event.immagine&&<div style={{width:"100%",height:180,overflow:"hidden",borderRadius:"16px 16px 0 0"}}><img src={event.immagine} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.target.parentElement.style.display="none"}/></div>}
+        <div style={{padding:24}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16}}>
+            <div style={{flex:1}}><h2 style={{margin:0,color:"#f0f0f0",fontSize:20,fontFamily:"'Playfair Display',serif",lineHeight:1.2}}>{event.elemento}</h2><div style={{marginTop:4,color:"#6366f1",fontFamily:"'JetBrains Mono',monospace",fontSize:13,fontWeight:600}}>{fYR(event.anno,event.annoFine)}</div></div>
+            <button onClick={onClose} style={{background:"none",border:"none",color:"#666",cursor:"pointer",flexShrink:0,padding:4}}><Ic t="close"/></button>
+          </div>
+          {event.descrizione&&<p style={{color:"#b0b0c0",fontSize:14,lineHeight:1.6,margin:"0 0 16px"}}>{event.descrizione}</p>}
+          <div style={{display:"flex",flexDirection:"column",gap:10}}>
+            {event.periodo&&<div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:11,color:"#888",width:80,flexShrink:0}}>Periodo</span><PeriodBadge periodo={event.periodo}/></div>}
+            {event.impatto&&<div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:11,color:"#888",width:80,flexShrink:0}}>Impatto</span><span style={{color:ImpC[event.impatto]||"#999",fontSize:13}}>{event.impatto}</span></div>}
+            {event.luogo&&<div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:11,color:"#888",width:80,flexShrink:0}}>Luogo</span><span style={{color:"#4ade80",fontSize:12}}>{"\ud83d\udccd"} {event.luogo.nome}</span></div>}
+            {tagFields.map(f=>{const v=event.tags?.[f.id]||[];if(!v.length)return null;return(<div key={f.id} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}><span style={{fontSize:11,color:"#888",width:80,flexShrink:0}}>{f.name}</span><div style={{display:"flex",gap:3,flexWrap:"wrap"}}>{v.map(t=><span key={t} style={{background:(tc[t]||"#555")+"22",color:tc[t]||"#ccc",padding:"2px 8px",borderRadius:5,fontSize:11}}>{t}</span>)}</div></div>)})}
+          </div>
+          <button onClick={()=>onEdit(event)} style={{marginTop:16,width:"100%",padding:"12px",borderRadius:10,border:"1px solid #3a3a4a",background:"#1e1e2e",color:"#b0b0c0",cursor:"pointer",fontSize:13,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><Ic t="edit" s={14}/> Modifica</button>
+        </div>
+      </div>
+    </div>);
+}
+
+// ==================== VIEW: TABLE ====================
+function ViewTable({events,tagFields,onEdit}){
+  const[search,setSearch]=useState("");const[sortCol,setSortCol]=useState("anno");const[sortDir,setSortDir]=useState("asc");const[fP,setFP]=useState("");const[fI,setFI]=useState("");
+  const tc=useMemo(()=>gTC(tagFields),[tagFields]);
+  const toggleSort=col=>{if(sortCol===col)setSortDir(d=>d==="asc"?"desc":"asc");else{setSortCol(col);setSortDir("asc")}};
+  const filtered=useMemo(()=>{let ev=[...events];if(search)ev=ev.filter(e=>matchSearch(e,search,tagFields));if(fP)ev=ev.filter(e=>e.periodo===fP);if(fI)ev=ev.filter(e=>e.impatto===fI);
+    ev.sort((a,b)=>{if(sortCol==="anno")return sortDir==="asc"?a.anno-b.anno:b.anno-a.anno;if(sortCol==="elemento"){const cmp=a.elemento.localeCompare(b.elemento);return sortDir==="asc"?cmp:-cmp}if(sortCol==="impatto"){const ia=IMPATTI.indexOf(a.impatto),ib=IMPATTI.indexOf(b.impatto);return sortDir==="asc"?ia-ib:ib-ia}return 0});return ev},[events,search,sortCol,sortDir,fP,fI,tagFields]);
+  const SH=({col,children})=><th onClick={()=>toggleSort(col)} style={{padding:"8px 12px",textAlign:"left",cursor:"pointer",userSelect:"none"}}><span style={{display:"flex",alignItems:"center",gap:4}}>{children}{sortCol===col&&<Ic t={sortDir==="asc"?"sortAsc":"sortDesc"} s={12}/>}</span></th>;
+  return(
+    <div>
+      <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap",alignItems:"center"}}>
+        <div style={{position:"relative",flex:"1 1 180px"}}><span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#666"}}><Ic t="search" s={15}/></span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cerca eventi, tag, luoghi..." style={{width:"100%",padding:"10px 10px 10px 34px",background:"#1a1a28",border:"1px solid #2a2a3a",borderRadius:10,color:"#e0e0e0",fontSize:14,outline:"none",boxSizing:"border-box"}}/></div>
+        <select value={fP} onChange={e=>setFP(e.target.value)} style={{padding:"10px",background:"#1a1a28",border:"1px solid #2a2a3a",borderRadius:10,color:"#e0e0e0",fontSize:12,outline:"none"}} className="desktop-only"><option value="">Tutti i periodi</option>{PERIODI.map(p=><option key={p} value={p}>{p}</option>)}</select>
+        <select value={fI} onChange={e=>setFI(e.target.value)} style={{padding:"10px",background:"#1a1a28",border:"1px solid #2a2a3a",borderRadius:10,color:"#e0e0e0",fontSize:12,outline:"none"}} className="desktop-only"><option value="">Tutti</option>{IMPATTI.map(i=><option key={i} value={i}>{i}</option>)}</select>
+      </div>
+      <div style={{fontSize:12,color:"#666",marginBottom:10}}>{filtered.length} eventi</div>
+      {filtered.length===0&&<div className="empty-state"><div className="icon">{"\ud83d\udd0d"}</div><div className="msg">Nessun evento trovato.<br/>Prova a modificare i filtri.</div></div>}
+      <div className="mob-table"><div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"separate",borderSpacing:"0 3px"}}><thead><tr style={{fontSize:11,color:"#666",fontWeight:600,letterSpacing:.5,textTransform:"uppercase"}}><SH col="elemento">Elemento</SH><SH col="anno">Data</SH><th style={{padding:"8px 12px",textAlign:"left"}}>Periodo</th><th style={{padding:"8px 12px",textAlign:"left"}}>Tags</th><th style={{padding:"8px 6px",width:30}}></th></tr></thead>
+      <tbody>{filtered.map(e=>{const at=gAT(e);return(
+        <tr key={e.id} onClick={()=>onEdit(e)} style={{cursor:"pointer",background:"#14141e",transition:"all .15s"}} onMouseEnter={ev=>ev.currentTarget.style.background="#1e1e30"} onMouseLeave={ev=>ev.currentTarget.style.background="#14141e"}>
+          <td style={{padding:"10px 12px",borderRadius:"8px 0 0 8px",fontWeight:600,color:"#f0f0f0",fontSize:14,maxWidth:260}}>{e.elemento}{e.descrizione&&<div style={{fontSize:11,color:"#777",fontWeight:400,marginTop:2,lineHeight:1.3}}>{e.descrizione.length>70?e.descrizione.slice(0,70)+"\u2026":e.descrizione}</div>}</td>
+          <td style={{padding:"10px",whiteSpace:"nowrap",color:"#a0a0b0",fontSize:12,fontFamily:"'JetBrains Mono',monospace"}}>{fYR(e.anno,e.annoFine)}</td>
+          <td style={{padding:"10px"}}>{e.periodo&&<PeriodBadge periodo={e.periodo}/>}</td>
+          <td style={{padding:"10px"}}><div style={{display:"flex",gap:2,flexWrap:"wrap"}}>{at.slice(0,4).map(t=><span key={t} style={{background:(tc[t]||"#555")+"22",color:tc[t]||"#999",padding:"1px 5px",borderRadius:3,fontSize:9,fontWeight:500}}>{t}</span>)}{at.length>4&&<span style={{color:"#555",fontSize:9}}>+{at.length-4}</span>}</div></td>
+          <td style={{padding:"10px",borderRadius:"0 8px 8px 0",color:"#555"}}><Ic t="edit" s={14}/></td>
+        </tr>)})}</tbody></table></div></div>
+      <div className="mob-cards" style={{display:"none",flexDirection:"column",gap:8}}>
+        {filtered.map(e=>{const at=gAT(e);return(
+          <div key={e.id} onClick={()=>onEdit(e)} style={{padding:"14px 16px",background:"#14141e",borderRadius:12,cursor:"pointer",borderLeft:"3px solid "+gPC(e.periodo)}}>
+            <div style={{fontWeight:600,color:"#f0f0f0",fontSize:15}}>{e.elemento}</div>
+            <div style={{fontSize:12,color:"#6366f1",marginTop:4,fontFamily:"'JetBrains Mono',monospace"}}>{fYR(e.anno,e.annoFine)}</div>
+            {e.periodo&&<div style={{marginTop:4}}><PeriodBadge periodo={e.periodo}/></div>}
+            {at.length>0&&<div style={{display:"flex",gap:3,flexWrap:"wrap",marginTop:6}}>{at.map(t=><span key={t} style={{background:(tc[t]||"#555")+"22",color:tc[t]||"#999",padding:"1px 6px",borderRadius:3,fontSize:10}}>{t}</span>)}</div>}
+          </div>)})}
+      </div>
+    </div>);
+}
+
+// ==================== VIEW: TIMELINE ====================
+function ViewTimeline({events,onEdit}){
+  const cRef=useRef(null);const[zoom,setZoom]=useState(1);const pinchRef=useRef({d0:0,z0:1});
+  useEffect(()=>{const el=cRef.current;if(!el)return;
+    const onTS=e=>{if(e.touches.length===2){e.preventDefault();const dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;pinchRef.current={d0:Math.hypot(dx,dy),z0:zoom}}};
+    const onTM=e=>{if(e.touches.length===2&&pinchRef.current.d0>0){e.preventDefault();const dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;const d=Math.hypot(dx,dy);const scale=d/pinchRef.current.d0;setZoom(Math.min(5,Math.max(.3,pinchRef.current.z0*scale)))}};
+    el.addEventListener("touchstart",onTS,{passive:false});el.addEventListener("touchmove",onTM,{passive:false});
+    return()=>{el.removeEventListener("touchstart",onTS);el.removeEventListener("touchmove",onTM)}},[zoom]);
+  const sorted=useMemo(()=>[...events].sort((a,b)=>a.anno-b.anno),[events]);
+  const minY=sorted.length?sorted[0].anno:-3000,maxY=sorted.length?sorted[sorted.length-1].anno:2025;
+  const pad=Math.max(200,Math.abs(maxY-minY)*.05),sY=minY-pad,eY=maxY+pad,rng=eY-sY;
+  const tW=Math.max(1200,rng*.8)*zoom;
+  const yX=useCallback(y=>((y-sY)/rng)*tW,[sY,rng,tW]);const zX=yX(0);
+  useEffect(()=>{if(cRef.current)cRef.current.scrollLeft=Math.max(0,zX-cRef.current.clientWidth/2)},[zoom]);
+  const marks=useMemo(()=>{const step=rng<500?50:rng<2000?100:rng<10000?500:1000;const m=[];for(let y=Math.ceil(sY/step)*step;y<=eY;y+=step)m.push(y);return m},[sY,eY,rng]);
+  const pos=useMemo(()=>{const lanes=[];return sorted.map(e=>{const x=yX(e.anno),w=e.annoFine?yX(e.annoFine)-x:6;let lane=0;for(let i=0;i<lanes.length;i++){if(lanes[i]<x-10){lane=i;break}lane=i+1}lanes[lane]=x+Math.max(w,160);return{...e,x,w:Math.max(w,6),lane}})},[sorted,yX]);
+  const mxL=pos.reduce((m,e)=>Math.max(m,e.lane),0);const tlH=Math.max(400,(mxL+1)*70+120);
+  const[marker,setMarker]=useState(null);
+  const xToYear=x=>Math.round(sY+(x/tW)*rng);
+  const SNAP_PX=25;
+  const snapMarker=rawX=>{let best=null,bestD=SNAP_PX;for(const p of pos){const cx=p.x+5;const d=Math.abs(rawX-cx);if(d<bestD){bestD=d;best=p}}return best?{x:best.x+5,ev:best}:{x:rawX,ev:null}};
+  const getX=clientX=>{const inner=document.querySelector("[data-tl-inner]");if(!inner)return 0;const rect=inner.getBoundingClientRect();return Math.max(0,Math.min(tW,clientX-rect.left))};
+  const placeMarker=e=>{e.stopPropagation();const snap=snapMarker(getX(e.clientX||e.touches?.[0]?.clientX||0));setMarker(snap)};
+  if(events.length===0)return<div className="empty-state"><div className="icon">{"\u23f3"}</div><div className="msg">Nessun evento nella timeline.</div></div>;
+  return(
+    <div>
+      <div style={{display:"flex",gap:6,marginBottom:12,alignItems:"center",flexWrap:"wrap"}}>
+        <button onClick={()=>setZoom(z=>Math.max(.3,z/1.3))} style={{padding:"8px 10px",background:"#1a1a28",border:"1px solid #2a2a3a",borderRadius:8,color:"#b0b0c0",cursor:"pointer"}}><Ic t="zoomOut" s={16}/></button>
+        <span style={{color:"#666",fontSize:11,fontFamily:"monospace",minWidth:36,textAlign:"center"}}>{Math.round(zoom*100)}%</span>
+        <button onClick={()=>setZoom(z=>Math.min(5,z*1.3))} style={{padding:"8px 10px",background:"#1a1a28",border:"1px solid #2a2a3a",borderRadius:8,color:"#b0b0c0",cursor:"pointer"}}><Ic t="zoomIn" s={16}/></button>
+        <button onClick={()=>{if(cRef.current)cRef.current.scrollLeft=Math.max(0,zX-cRef.current.clientWidth/2)}} style={{padding:"8px 10px",background:"#1a1a28",border:"1px solid #2a2a3a",borderRadius:8,color:"#b0b0c0",cursor:"pointer",fontSize:11}}>Anno 0</button>
+        {marker&&<button onClick={()=>setMarker(null)} style={{padding:"8px 10px",background:"#1a1a28",border:"1px solid #ef444444",borderRadius:8,color:"#ef4444",cursor:"pointer",fontSize:11}}>{"\u00d7"} Marker</button>}
+      </div>
+      <div ref={cRef} style={{overflowX:"auto",overflowY:"auto",borderRadius:12,border:"1px solid #2a2a3a",background:"#0c0c14",maxHeight:"70vh",WebkitOverflowScrolling:"touch"}}>
+        <div data-tl-inner="" style={{position:"relative",width:tW,height:tlH,minHeight:400}}>
+          <div onClick={placeMarker} onTouchEnd={e=>{if(e.touches.length===0){const t=e.changedTouches[0];const snap=snapMarker(getX(t.clientX));setMarker(snap)}}} style={{position:"absolute",left:0,right:0,top:0,height:46,cursor:"crosshair",zIndex:20,background:"linear-gradient(180deg,#16161e44 0%,transparent 100%)"}}/>
+          {marks.map(y=>{const x=yX(y),z=y===0;return(<div key={y}><div style={{position:"absolute",left:x,top:0,bottom:0,width:z?2:1,background:z?"#818cf8":"#1a1a2a",zIndex:z?5:1}}/><div style={{position:"absolute",left:x,top:8,transform:"translateX(-50%)",fontSize:z?12:9,color:z?"#818cf8":"#555",fontWeight:z?800:400,fontFamily:"'JetBrains Mono',monospace",whiteSpace:"nowrap",zIndex:5}}>{y===0?"ANNO 0":fY(y)}</div></div>)})}
+          {marker&&<><div style={{position:"absolute",left:marker.x,top:0,bottom:0,width:2,background:marker.ev?"#f59e0b":"#ef4444",zIndex:30,pointerEvents:"none",boxShadow:"0 0 8px "+(marker.ev?"#f59e0b66":"#ef444466")}}/><div style={{position:"absolute",left:marker.x,top:0,transform:"translateX(-50%)",background:marker.ev?"#f59e0b":"#ef4444",color:marker.ev?"#000":"#fff",padding:"2px 8px",borderRadius:"0 0 6px 6px",fontSize:11,fontWeight:700,fontFamily:"'JetBrains Mono',monospace",zIndex:31,pointerEvents:"none",whiteSpace:"nowrap"}}>{fY(marker.ev?marker.ev.anno:xToYear(marker.x))}</div>{marker.ev&&<div style={{position:"absolute",left:marker.x,top:26,transform:"translateX(-50%)",background:"#f59e0b22",color:"#f59e0b",padding:"2px 8px",borderRadius:4,fontSize:9,fontWeight:600,zIndex:31,pointerEvents:"none",whiteSpace:"nowrap",border:"1px solid #f59e0b44"}}>{marker.ev.elemento}</div>}</>}
+          <div style={{position:"absolute",left:0,right:0,top:50,height:2,background:"#2a2a3a"}}/>
+          {pos.map(e=>(<div key={e.id} onClick={()=>onEdit(e)} style={{position:"absolute",left:e.x-5,top:62+e.lane*60,cursor:"pointer",zIndex:10}}>
+            {e.annoFine&&<div style={{position:"absolute",left:5,top:10,width:e.w,height:5,borderRadius:3,background:gPC(e.periodo),opacity:.5}}/>}
+            <div style={{width:10,height:10,borderRadius:"50%",background:gPC(e.periodo),border:"2px solid #0c0c14",position:"relative",zIndex:2,boxShadow:"0 0 6px "+gPC(e.periodo)+"66"}}/>
+            <div style={{position:"absolute",left:14,top:-4,whiteSpace:"nowrap",background:"#16161eee",borderRadius:5,padding:"3px 8px",border:"1px solid "+gPC(e.periodo)+"44"}}><div style={{fontSize:11,fontWeight:600,color:"#e0e0e0"}}>{e.elemento}</div><div style={{fontSize:9,color:"#777",fontFamily:"'JetBrains Mono',monospace"}}>{fYR(e.anno,e.annoFine)}</div></div>
+          </div>))}
+        </div>
+      </div>
+    </div>);
+}
+
+// ==================== VIEW: CROSSOVER ====================
+function ViewCrossover({events,tagFields,onEdit}){
+  const tF=tagFields.find(f=>f.id==="temi")||tagFields[0];if(!tF)return null;
+  const grouped=useMemo(()=>{const m={};tF.tags.forEach(t=>{m[t.name]=[]});events.forEach(e=>{(e.tags?.[tF.id]||[]).forEach(v=>{if(m[v])m[v].push(e)})});return Object.entries(m).filter(([,v])=>v.length>0)},[events,tF]);
+  const cm={};tF.tags.forEach(t=>{cm[t.name]=t.color});
+  if(grouped.length===0)return<div className="empty-state"><div className="icon">{"\ud83c\udf10"}</div><div className="msg">Nessun evento con temi assegnati.</div></div>;
+  return(<div style={{display:"flex",gap:12,overflowX:"auto",paddingBottom:12,WebkitOverflowScrolling:"touch"}}>{grouped.map(([tema,evts])=>(<div key={tema} style={{minWidth:240,maxWidth:280,background:"#14141e",borderRadius:12,border:"1px solid #2a2a3a",flexShrink:0}}><div style={{padding:"12px 14px",borderBottom:"1px solid #2a2a3a",display:"flex",alignItems:"center",gap:6}}><div style={{width:8,height:8,borderRadius:"50%",background:cm[tema]||"#666"}}/><span style={{fontWeight:700,color:"#e0e0e0",fontSize:13}}>{tema}</span><span style={{marginLeft:"auto",background:"#2a2a3e",borderRadius:10,padding:"1px 7px",fontSize:10,color:"#888"}}>{evts.length}</span></div><div style={{padding:8,display:"flex",flexDirection:"column",gap:6}}>{evts.sort((a,b)=>a.anno-b.anno).map(e=>(<div key={e.id} onClick={()=>onEdit(e)} style={{padding:"8px 10px",background:"#1a1a2a",borderRadius:8,cursor:"pointer",border:"1px solid #2a2a3a",borderLeft:"3px solid "+gPC(e.periodo)}}><div style={{fontSize:12,fontWeight:600,color:"#e0e0e0"}}>{e.elemento}</div><div style={{fontSize:10,color:"#777",marginTop:3,fontFamily:"'JetBrains Mono',monospace"}}>{fYR(e.anno,e.annoFine)}</div></div>))}</div></div>))}</div>);
+}
+
+// ==================== VIEW: NAVIGATOR ====================
+function ViewNavigator({events,tagFields,onEdit}){
+  const tc=useMemo(()=>gTC(tagFields),[tagFields]);
+  const grouped=useMemo(()=>{const m={};PERIODI.forEach(p=>{m[p]=[]});events.forEach(e=>{const k=e.periodo||"";if(!m[k])m[k]=[];m[k].push(e)});return PERIODI.map(p=>[p,m[p]]).filter(([,v])=>v.length>0)},[events]);
+  if(grouped.length===0)return<div className="empty-state"><div className="icon">{"\ud83d\udcc5"}</div><div className="msg">Nessun evento con periodo assegnato.</div></div>;
+  return(<div style={{display:"flex",gap:12,overflowX:"auto",paddingBottom:12,WebkitOverflowScrolling:"touch"}}>{grouped.map(([periodo,evts])=>(<div key={periodo} style={{minWidth:240,maxWidth:280,background:"#14141e",borderRadius:12,border:"1px solid #2a2a3a",flexShrink:0}}><div style={{padding:"12px 14px",borderBottom:"2px solid "+gPC(periodo),background:gPC(periodo)+"11",display:"flex",alignItems:"center",gap:6}}><PeriodBadge periodo={periodo} size="lg"/><span style={{fontSize:10,color:"#888"}}>({evts.length})</span></div><div style={{padding:8,display:"flex",flexDirection:"column",gap:6}}>{evts.sort((a,b)=>a.anno-b.anno).map(e=>{const at=gAT(e);return(<div key={e.id} onClick={()=>onEdit(e)} style={{padding:"8px 10px",background:"#1a1a2a",borderRadius:8,cursor:"pointer",border:"1px solid #2a2a3a"}}><div style={{fontSize:12,fontWeight:600,color:"#e0e0e0"}}>{e.elemento}</div><div style={{fontSize:10,color:"#777",marginTop:3,fontFamily:"'JetBrains Mono',monospace"}}>{fYR(e.anno,e.annoFine)}</div>{at.length>0&&<div style={{display:"flex",gap:2,flexWrap:"wrap",marginTop:4}}>{at.map(t=><span key={t} style={{background:(tc[t]||"#555")+"22",color:tc[t]||"#999",padding:"1px 5px",borderRadius:3,fontSize:9}}>{t}</span>)}</div>}</div>)})}</div></div>))}</div>);
+}
+
+// ==================== VIEW: MAP ====================
+function ViewMap({events,onEdit}){
+  const mapRef=useRef(null);const mapInst=useRef(null);const markersRef=useRef([]);
+  const geoEv=useMemo(()=>events.filter(e=>e.luogo?.lat&&e.luogo?.lng),[events]);
+  useEffect(()=>{
+    if(!mapRef.current)return;
+    if(!mapInst.current){mapInst.current=L.map(mapRef.current,{zoomControl:true}).setView([35,20],3);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"OSM"}).addTo(mapInst.current)}
+    markersRef.current.forEach(m=>m.remove());markersRef.current=[];
+    geoEv.forEach(e=>{
+      const col=gPC(e.periodo);
+      const icon=L.divIcon({className:"",html:'<div style="width:12px;height:12px;border-radius:50%;background:'+col+';border:2px solid #0c0c14;box-shadow:0 0 6px '+col+'66;cursor:pointer"></div>',iconSize:[12,12],iconAnchor:[6,6]});
+      const mk=L.marker([e.luogo.lat,e.luogo.lng],{icon}).addTo(mapInst.current);
+      const pName=e.periodo?e.periodo.split(" (")[0]:"";const pDates=e.periodo?(e.periodo.match(/\(([^)]+)\)/)||["",""])[1]:"";
+      mk.bindPopup('<div style="min-width:160"><div style="font-weight:700;font-size:12px;color:#f0f0f0">'+e.elemento+'</div><div style="font-size:10px;color:#6366f1;font-family:monospace;margin:3px 0">'+fYR(e.anno,e.annoFine)+'</div>'+(pName?'<div style="margin:4px 0;display:inline-block;background:'+col+'22;color:'+col+';padding:2px 8px;border-radius:5px;font-size:10px;font-weight:600;border:1px solid '+col+'33">'+pName+'</div><div style="font-size:9px;color:#888;margin-bottom:3px">'+pDates+'</div>':'')+'<div style="font-size:10px;color:#999">\ud83d\udccd '+e.luogo.nome+'</div></div>');
+      mk.on("click",()=>onEdit(e));markersRef.current.push(mk)});
+    if(geoEv.length>0){const bounds=geoEv.map(e=>[e.luogo.lat,e.luogo.lng]);mapInst.current.fitBounds(bounds,{padding:[30,30],maxZoom:6})}
+  },[geoEv]);
+  useEffect(()=>{return()=>{if(mapInst.current){mapInst.current.remove();mapInst.current=null}}},[]);
+  if(geoEv.length===0)return<div className="empty-state"><div className="icon">{"\ud83d\uddfa\ufe0f"}</div><div className="msg">Nessun evento con posizione.<br/>Aggiungi un luogo per vederlo sulla mappa.</div></div>;
+  return(<div><div style={{fontSize:11,color:"#666",marginBottom:8}}>{geoEv.length}/{events.length} eventi con posizione</div><div ref={mapRef} style={{width:"100%",height:"70vh",borderRadius:12,border:"1px solid #2a2a3a"}}/></div>);
+}
+
+// ==================== VIEW: GALLERY ====================
+function ViewGallery({events,tagFields,onEdit}){
+  const pF=tagFields.find(f=>f.id==="personaggio")||tagFields[1];const[filter,setFilter]=useState("");
+  const tc=useMemo(()=>gTC(tagFields),[tagFields]);
+  const pEv=useMemo(()=>events.filter(e=>{const v=e.tags?.[pF?.id]||[];if(!v.length)return false;if(filter&&!v.includes(filter))return false;return true}).sort((a,b)=>a.anno-b.anno),[events,filter,pF]);
+  if(!pF)return null;
+  return(
+    <div>
+      <div style={{display:"flex",gap:8,marginBottom:16,alignItems:"center"}}>
+        <select value={filter} onChange={e=>setFilter(e.target.value)} style={{padding:"10px",background:"#1a1a28",border:"1px solid #2a2a3a",borderRadius:10,color:"#e0e0e0",fontSize:12,outline:"none"}}><option value="">Tutti</option>{pF.tags.map(t=><option key={t.name} value={t.name}>{t.name}</option>)}</select>
+        <span style={{fontSize:11,color:"#666"}}>{pEv.length} risultati</span>
+      </div>
+      {pEv.length===0&&<div className="empty-state"><div className="icon">{"\ud83d\udc64"}</div><div className="msg">Nessun evento con personaggi.<br/>Assegna un tag "Personaggio" per vederlo qui.</div></div>}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))",gap:12}}>
+        {pEv.map(e=>(<div key={e.id} onClick={()=>onEdit(e)} style={{background:"#14141e",borderRadius:12,border:"1px solid #2a2a3a",overflow:"hidden",cursor:"pointer"}}>
+          {e.immagine?<div style={{width:"100%",height:140,overflow:"hidden"}}><img src={e.immagine} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}} onError={ev=>{ev.target.style.display="none"}}/></div>:<div style={{width:"100%",height:100,background:gPC(e.periodo)+"11",display:"flex",alignItems:"center",justifyContent:"center"}}><span style={{fontSize:40,opacity:.3}}>{"\ud83d\udc64"}</span></div>}
+          <div style={{padding:"12px 14px"}}><h3 style={{margin:0,fontSize:14,fontWeight:700,color:"#f0f0f0",fontFamily:"'Playfair Display',serif"}}>{e.elemento}</h3><div style={{fontSize:11,color:"#6366f1",marginTop:3,fontFamily:"'JetBrains Mono',monospace"}}>{fYR(e.anno,e.annoFine)}</div>{e.periodo&&<div style={{marginTop:4}}><PeriodBadge periodo={e.periodo}/></div>}<div style={{display:"flex",gap:3,flexWrap:"wrap",marginTop:6}}>{(e.tags?.[pF.id]||[]).map(r=><span key={r} style={{background:(tc[r]||"#555")+"22",color:tc[r]||"#ccc",padding:"1px 6px",borderRadius:3,fontSize:10}}>{r}</span>)}</div></div>
+        </div>))}
+      </div>
+    </div>);
+}
+
+// ==================== MAIN APP ====================
+const VIEWS=[{id:"table",label:"Ricerca",icon:"table"},{id:"timeline",label:"Timeline",icon:"timeline"},{id:"crossover",label:"Tematico",icon:"board"},{id:"navigator",label:"Cronologico",icon:"clock"},{id:"map",label:"Mappa",icon:"map"},{id:"gallery",label:"Personaggi",icon:"gallery"}];
+
+function App(){
+  const init=useMemo(()=>loadData(),[]);
+  const[events,setEvents]=useState(init.events);const[tagFields,setTagFields]=useState(init.fields);
+  const[view,setView]=useState("table");const[modal,setModal]=useState(null);const[detail,setDetail]=useState(null);const[settings,setSettings]=useState(false);
+  const fileRef=useRef(null);const mainRef=useRef(null);
+  useEffect(()=>{saveData(events,tagFields)},[events,tagFields]);
+  useEffect(()=>{autoFetchImages(events,setEvents,saveData,tagFields)},[]);
+  const handleEdit=e=>setDetail(e);
+  const openEditModal=e=>{setDetail(null);setModal(e)};
+  const handleSave=e=>{const isNew=!events.find(x=>x.id===e.id);setEvents(p=>{const ex=p.find(x=>x.id===e.id);return ex?p.map(x=>x.id===e.id?e:x):[...p,e]});setModal(null);showToast(isNew?"Evento aggiunto":"Evento salvato")};
+  const handleDelete=id=>{setEvents(p=>p.filter(x=>x.id!==id));setModal(null);showToast("Evento eliminato")};
+  const handleExport=()=>{const d=JSON.stringify({events,tagFields},null,2);const b=new Blob([d],{type:"application/json"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download="timeline-storia-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(u);showToast("JSON esportato")};
+  const handleFileChange=e=>{const file=e.target.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{try{const parsed=JSON.parse(ev.target.result);let iEv,iFi;
+    if(Array.isArray(parsed)){
+      // v1 format: convert ruoli/temi to tags
+      iEv=parsed.map(x=>({...x,tags:{temi:x.temi||[],personaggio:x.ruoli||[]},luogo:x.luogo||null,immagine:x.immagine||null}));iFi=null;
+    }else if(parsed.events){iEv=parsed.events;iFi=parsed.tagFields||null}else{alert("Formato non valido.");return}
+    const mode=confirm("Trovati "+iEv.length+" eventi.\n\nOK = Sostituisci tutto\nAnnulla = Aggiungi agli esistenti");
+    if(mode){setEvents(iEv);if(iFi)setTagFields(iFi);showToast(iEv.length+" eventi importati")}else{const mx=Math.max(...events.map(x=>x.id),0);setEvents(p=>[...p,...iEv.map((x,i)=>({...x,id:mx+i+1}))]);showToast(iEv.length+" eventi aggiunti")}
+  }catch(err){alert("Errore: "+err.message)}};reader.readAsText(file);e.target.value=""};
+
+  return(
+    <div style={{minHeight:"100vh",paddingBottom:80}}>
+      <header style={{padding:"20px 20px 0",borderBottom:"1px solid #1a1a2a",background:"linear-gradient(180deg,#12121c 0%,#0c0c14 100%)"}}>
+        <div className="header-row" style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10,marginBottom:14}}>
+          <div><h1 className="header-title" style={{margin:0,fontSize:26,fontFamily:"'Playfair Display',serif",fontWeight:800,background:"linear-gradient(135deg,#e0e0e0,#8b5cf6)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>Timeline della Storia</h1><p style={{margin:"2px 0 0",color:"#555",fontSize:12}}>{events.length} eventi</p></div>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            <input type="file" ref={fileRef} accept=".json" onChange={handleFileChange} style={{display:"none"}}/>
+            <button onClick={()=>fileRef.current?.click()} title="Importa" style={{padding:"8px 12px",borderRadius:8,border:"1px solid #2a2a3a",cursor:"pointer",background:"#1a1a28",color:"#888",display:"flex",alignItems:"center",gap:4,fontSize:12}}><Ic t="upload" s={15}/><span className="desktop-only">Importa</span></button>
+            <button onClick={handleExport} title="Esporta" style={{padding:"8px 12px",borderRadius:8,border:"1px solid #2a2a3a",cursor:"pointer",background:"#1a1a28",color:"#888",display:"flex",alignItems:"center",gap:4,fontSize:12}}><Ic t="download" s={15}/><span className="desktop-only">Esporta</span></button>
+            <button onClick={()=>setSettings(true)} title="Tag" style={{padding:"8px 12px",borderRadius:8,border:"1px solid #2a2a3a",cursor:"pointer",background:"#1a1a28",color:"#888",display:"flex",alignItems:"center",gap:4,fontSize:12}}><Ic t="settings" s={15}/><span className="desktop-only">Tag</span></button>
+            <button onClick={()=>setModal("new")} className="desktop-only" style={{padding:"8px 16px",borderRadius:8,border:"none",cursor:"pointer",background:"linear-gradient(135deg,#6366f1,#8b5cf6)",color:"#fff",fontWeight:600,fontSize:13,display:"flex",alignItems:"center",gap:4,boxShadow:"0 4px 16px rgba(99,102,241,.3)"}}><Ic t="plus" s={15} sw={2.5}/> Nuovo</button>
+          </div>
+        </div>
+        <div className="tab-bar" style={{display:"flex",gap:2,overflowX:"auto",WebkitOverflowScrolling:"touch"}}>{VIEWS.map(v=><button key={v.id} className="tab-btn" onClick={()=>setView(v.id)} style={{padding:"10px 14px",borderRadius:"8px 8px 0 0",border:"none",cursor:"pointer",background:view===v.id?"#16161e":"transparent",color:view===v.id?"#e0e0e0":"#666",fontWeight:view===v.id?600:400,fontSize:13,display:"flex",alignItems:"center",gap:5,borderBottom:view===v.id?"2px solid #6366f1":"2px solid transparent",transition:"all .15s",whiteSpace:"nowrap"}}><Ic t={v.icon} s={16}/><span className="tab-label">{v.label}</span></button>)}</div>
+      </header>
+      <main ref={mainRef} style={{padding:"20px"}}>
+        {view==="table"&&<ViewTable events={events} tagFields={tagFields} onEdit={handleEdit}/>}
+        {view==="timeline"&&<ViewTimeline events={events} onEdit={handleEdit}/>}
+        {view==="crossover"&&<ViewCrossover events={events} tagFields={tagFields} onEdit={handleEdit}/>}
+        {view==="navigator"&&<ViewNavigator events={events} tagFields={tagFields} onEdit={handleEdit}/>}
+        {view==="map"&&<ViewMap events={events} onEdit={handleEdit}/>}
+        {view==="gallery"&&<ViewGallery events={events} tagFields={tagFields} onEdit={handleEdit}/>}
+      </main>
+      <button className="fab" onClick={()=>setModal("new")} title="Nuovo Evento">+</button>
+      <div id="toast" className="toast"></div>
+      {detail&&<DetailPanel event={detail} tagFields={tagFields} onClose={()=>setDetail(null)} onEdit={openEditModal}/>}
+      {modal&&<EventModal event={modal==="new"?null:modal} tagFields={tagFields} onSave={handleSave} onDelete={handleDelete} onClose={()=>setModal(null)}/>}
+      {settings&&<SettingsPanel tagFields={tagFields} setTagFields={setTagFields} onClose={()=>setSettings(false)}/>}
+    </div>);
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+
+// PWA Service Worker Registration
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+
+</script>
+</body>
+</html>
