@@ -125,7 +125,7 @@ async function autoFetchImages(events,setEvents,saveFn,fields){
       const r=await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+wiki);
       if(!r.ok)continue;const d=await r.json();
       const img=d.thumbnail?.source;
-      if(img){ev.immagine=img.replace(/\/\d+px-/,"/640px-");changed=true}
+      if(img){ev.immagine=img;changed=true}
     }catch(e){}
   }
   if(changed){setEvents(updated);saveFn(updated,fields)}
