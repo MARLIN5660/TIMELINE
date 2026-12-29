@@ -119,7 +119,7 @@ const WIKI_MAP={
 async function autoFetchImages(events,setEvents,saveFn,fields){
   let changed=false;const updated=events.map(e=>({...e}));
   for(const ev of updated){
-    if(ev.immagine)continue;
+    if(ev.immagine&&!ev.immagine.includes("/640px-"))continue;
     const wiki=WIKI_MAP[ev.id];if(!wiki)continue;
     try{
       const r=await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+wiki);
